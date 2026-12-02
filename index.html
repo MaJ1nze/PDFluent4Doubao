@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDFluent</title>
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./pdfjs/web/pdf_viewer.css">
+  <link rel="stylesheet" href="./reader.css">
+  <script type="module" src="./handoff.mjs"></script>
+  <script type="module" src="./reader.mjs"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">文</span><span>PDFluent</span></div>
+    <div class="file-tools">
+      <button id="open-file" class="button primary" type="button">打开 PDF</button>
+      <input id="file-input" type="file" accept=".pdf,application/pdf" hidden>
+      <span id="filename" class="filename"></span>
+    </div>
+    <div id="reader-tools" class="reader-tools" hidden>
+      <div class="tool-group" role="group" aria-label="翻页">
+        <button id="previous" class="icon-button" type="button" aria-label="上一页">‹</button>
+        <input id="page" class="page-field" type="number" min="1" value="1" aria-label="页码">
+        <span id="page-total" class="page-total"></span>
+        <button id="next" class="icon-button" type="button" aria-label="下一页">›</button>
+      </div>
+      <div class="tool-group" role="group" aria-label="缩放">
+        <button id="zoom-out" class="icon-button" type="button" aria-label="缩小">−</button>
+        <button id="fit-width" class="button" type="button">适合页宽</button>
+        <button id="zoom-in" class="icon-button" type="button" aria-label="放大">+</button>
+      </div>
+    </div>
+  </header>
+  <main id="workspace" class="workspace">
+    <section id="welcome" class="welcome">
+      <h1>PDFluent</h1>
+      <p>打开或拖入 PDF。划选文字后，可以用豆包等浏览器扩展翻译。</p>
+      <button id="welcome-open" class="button primary" type="button">选择 PDF 文件</button>
+    </section>
+    <div id="viewer-container" class="viewer-container" tabindex="0" aria-label="PDF 内容">
+      <div id="viewer" class="pdfViewer"></div>
+    </div>
+    <div id="status" class="status" role="status" hidden></div>
+    <div id="drop-overlay" class="drop-overlay" hidden>松开鼠标打开 PDF</div>
+  </main>
+</body>
+</html>
