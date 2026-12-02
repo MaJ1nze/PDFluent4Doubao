@@ -12,8 +12,8 @@
 
 ## 支持范围
 
-- 实测豆包、Simple Translate 和 DeepL 在 Chrome 返回译文，Simple Translate 在 Edge 也返回译文。
-- 没有文字层的英文扫描页会在浏览器内识别，进入扫描页时才加载 OCR 模型。
+- 实测豆包和 Simple Translate 在 Chrome 与 Edge 返回译文。DeepL 在 Chrome、Simple Translate 在 Brave 也返回了译文。
+- 没有文字层的英文扫描页会在浏览器内识别，支持双栏排版。进入扫描页时才加载 OCR 模型。
 - 基于 Chromium 157 或更新版本的浏览器，可以在扩展选项开启**在网页内打开嵌入的 PDF**。实测 Simple Translate 可以在网页框架内翻译。豆包可在独立标签页使用。[Chromium MIME 处理接口](https://developer.chrome.com/docs/extensions/reference/api/mimeHandler)
 
 发布包使用在线阅读页，无需本地服务或 API Key。PDF.js 在浏览器内渲染文件，你安装的翻译扩展处理选中的文字。对于使用自有预览器的网站，可以通过它提供的 PDF 直链打开文件。[PDF.js](https://github.com/mozilla/pdf.js)

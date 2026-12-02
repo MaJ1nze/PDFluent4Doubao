@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PDFluent",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Open PDFs with selectable text for Doubao and other translation extensions.",
   "minimum_chrome_version": "151",
   "message_serialization": "structured_clone",

@@ -1,13 +1,15 @@
-import { PermissionFlag } from './pdfjs/build/pdf.mjs';
+import { AnnotationMode, PermissionFlag } from './pdfjs/build/pdf.mjs';
 
 const asset = path => new URL(`./ocr/${path}`, import.meta.url).href;
 
-function snapshot(source) {
-  const ratio = Math.min(1, 2200 / Math.max(source.width, source.height));
+async function rasterize(view) {
+  const { pdfPage, viewport: { rotation } } = view;
+  const original = pdfPage.getViewport({ scale: 1, rotation });
+  const viewport = pdfPage.getViewport({ scale: 2300 / Math.max(original.width, original.height), rotation });
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(source.width * ratio));
-  canvas.height = Math.max(1, Math.round(source.height * ratio));
-  canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  await pdfPage.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE, background: 'white' }).promise;
   return canvas;
 }
 
@@ -34,7 +36,11 @@ function paint(layer, lines) {
     span.style.top = `${(top - lineHeight * 0.1) * 100}%`;
     span.style.fontSize = `${fontSize}px`;
     span.style.transform = `scaleX(${lineWidth * width / textWidth})`;
-    if (overlay.childNodes.length) overlay.append('\n');
+    if (overlay.childNodes.length) {
+      const separator = document.createElement('br');
+      separator.role = 'presentation';
+      overlay.append(separator);
+    }
     overlay.append(span);
   }
   layer.prepend(overlay);
@@ -57,7 +63,9 @@ async function createWorker() {
     workerPath: asset('worker.js'), corePath: asset('core/'), langPath: asset('data/'),
     workerBlobURL: false, errorHandler: failure.reject,
   });
-  return Promise.race([worker, failure.promise]);
+  const instance = await Promise.race([worker, failure.promise]);
+  await instance.setParameters({ tessedit_pageseg_mode: tesseract.PSM.AUTO });
+  return instance;
 }
 
 export function installOcr(viewer, eventBus, report) {
@@ -70,7 +78,7 @@ export function installOcr(viewer, eventBus, report) {
 
   function scanCurrent() {
     const view = current();
-    if (busy || !view?.canvas?.width || !view.canvas.height || !scanned.has(view) || failed.has(view) || results.has(view)) return;
+    if (busy || !view?.pdfPage || !scanned.has(view) || failed.has(view) || results.has(view)) return;
     busy = true;
     const pdf = viewer.pdfDocument;
     const samePage = () => viewer.pdfDocument === pdf && current() === view;
@@ -87,7 +95,8 @@ export function installOcr(viewer, eventBus, report) {
       }
       if (!samePage()) return;
       report('正在识别扫描页…');
-      const canvas = snapshot(view.canvas);
+      const canvas = await rasterize(view);
+      if (!samePage()) return;
       const active = worker ??= createWorker();
       const timedOut = new Promise((_, reject) => { timeout = setTimeout(reject, 45000); });
       const lines = await Promise.race([active.then(instance => recognize(instance, canvas)), timedOut]);
