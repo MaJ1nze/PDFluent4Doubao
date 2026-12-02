@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDFluent</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { max-width: 480px; margin: 48px auto; padding: 0 20px; font: 16px system-ui, sans-serif; }
+    label { display: flex; align-items: center; gap: 8px; }
+    p { line-height: 1.6; }
+  </style>
+  <script type="module" src="./options.mjs"></script>
+</head>
+<body>
+  <h1>PDFluent</h1>
+  <label><input id="embedded" type="checkbox" disabled>在网页内打开嵌入的 PDF</label>
+  <p>适用于能在网页框架里工作的翻译扩展，例如 Simple Translate。</p>
+  <p id="status" role="status"></p>
+</body>
+</html>

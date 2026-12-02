@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ocrAssets } from './ocr-assets.mjs';
 
 const project = new URL('../', import.meta.url);
 const buildDirectory = resolve(fileURLToPath(project), process.env.PDF_BUILD_DIR ?? 'dist');
@@ -30,6 +31,9 @@ const assets = [
   'web/images', 'cmaps', 'iccs', 'standard_fonts', 'wasm', 'LICENSE',
 ];
 await Promise.all(assets.map(path => cp(new URL(path, pdfjs), new URL(path, pdfjsOutput), { recursive: true })));
+await Promise.all(Object.entries(ocrAssets).map(([target, source]) => (
+  cp(new URL(`node_modules/${source}`, project), new URL(`ocr/${target}`, site))
+)));
 
 const manifestPath = new URL('manifest.json', extension);
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));

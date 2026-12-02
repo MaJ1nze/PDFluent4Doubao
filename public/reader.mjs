@@ -1,6 +1,7 @@
 import { AnnotationMode, getDocument, GlobalWorkerOptions } from './pdfjs/build/pdf.mjs';
 import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from './pdfjs/web/pdf_viewer.mjs';
 import { incomingPdf } from './handoff.mjs';
+import { installOcr } from './ocr.mjs';
 
 const pdfAsset = path => new URL(`./pdfjs/${path}`, import.meta.url).href;
 GlobalWorkerOptions.workerSrc = pdfAsset('build/pdf.worker.mjs');
@@ -29,7 +30,9 @@ const status = byId('status');
 const pageInput = byId('page');
 const previous = byId('previous');
 const next = byId('next');
-function setStatus(message) {
+function setStatus(message, source = 'reader') {
+  if (source === 'ocr' && !status.hidden && status.dataset.source !== source) return;
+  status.dataset.source = source;
   status.textContent = message;
   status.hidden = !message;
 }
@@ -57,6 +60,7 @@ eventBus.on('pagesinit', () => {
 eventBus.on('pagechanging', ({ pageNumber }) => {
   if (documentReady) updatePageControls(pageNumber);
 });
+installOcr(viewer, eventBus, message => setStatus(message, 'ocr'));
 
 async function openPdf(file, pageNumber = 1) {
   if (!file || (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf')) {

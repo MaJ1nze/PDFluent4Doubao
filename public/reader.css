@@ -57,6 +57,9 @@ body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; fon
 .pdfViewer { padding: 12px 0 24px; }
 .pdfViewer .textLayer { font-size: 0; }
 .pdfViewer .textLayer br[role="presentation"] { position: static; }
+.textLayer .ocr-layer { display: contents; }
+.textLayer .ocr-layer span { z-index: 1; font-family: sans-serif; }
+.textLayer .ocr-layer span::selection { background-color: #4285f466; }
 .welcome {
   position: absolute;
   inset: 0;

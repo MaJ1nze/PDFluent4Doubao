@@ -21,13 +21,10 @@ async function shouldSkipSource(tabId, source) {
   return true;
 }
 
-function stagePdf(tabId, { file, page, source }) {
+function stagePdf(tabId, { file, page, source, embedded }) {
   const ticket = crypto.randomUUID();
-  const transfer = { ticket, file, page, source };
-  transfers.set(tabId, transfer);
-  setTimeout(() => {
-    if (transfers.get(tabId) === transfer) transfers.delete(tabId);
-  }, 30000);
+  transfers.set(ticket, { tabId, file, page, source, embedded: embedded === true });
+  setTimeout(() => transfers.delete(ticket), 30000);
 
   const destination = new URL(reader);
   destination.hash = new URLSearchParams({ extension: runtime.id, pdf: ticket }).toString();
@@ -47,14 +44,17 @@ runtime.onMessage.addListener((message, sender, respond) => {
 });
 
 runtime.onMessageExternal.addListener((message, sender, respond) => {
-  if (message?.type !== 'receive-pdf' || sender.frameId !== 0 || !sender.url || !isReaderPage(sender.url)) return;
+  if (message?.type !== 'receive-pdf' || !Number.isInteger(sender.frameId) || !sender.url || !isReaderPage(sender.url)) return;
   const tabId = sender.tab?.id;
-  const transfer = transfers.get(tabId);
-  if (!transfer || message.ticket !== transfer.ticket) return;
-  transfers.delete(tabId);
-  void storage.session.set({ [lastSourceKey(tabId)]: transfer.source }).catch(() => {}).then(() => {
-    respond({ file: transfer.file, page: transfer.page });
-  });
+  const transfer = transfers.get(message.ticket);
+  if (!transfer || transfer.tabId !== tabId || transfer.embedded !== (sender.frameId > 0)) return;
+  transfers.delete(message.ticket);
+  const pdf = { file: transfer.file, page: transfer.page };
+  if (transfer.embedded) {
+    respond(pdf);
+    return;
+  }
+  void storage.session.set({ [lastSourceKey(tabId)]: transfer.source }).catch(() => {}).then(() => respond(pdf));
   return true;
 });
 
@@ -69,7 +69,9 @@ webNavigation.onCommitted.addListener(({ frameId, tabId, transitionQualifiers, u
 });
 
 tabs.onRemoved.addListener(tabId => {
-  transfers.delete(tabId);
+  for (const [ticket, transfer] of transfers) {
+    if (transfer.tabId === tabId) transfers.delete(ticket);
+  }
   historyNavigations.delete(tabId);
   void storage.session.remove(lastSourceKey(tabId)).catch(() => {});
 });

@@ -44,7 +44,7 @@ async function openPdf() {
     originalUrl.hash = '';
 
     const source = originalUrl.href;
-    if (await runtime.sendMessage({ type: 'skip-original-history-entry', source })) {
+    if (!info.embedded && await runtime.sendMessage({ type: 'skip-original-history-entry', source })) {
       await tabs.goBack(info.tabId);
       return;
     }
@@ -60,9 +60,16 @@ async function openPdf() {
     if (!reader.ok) throw new Error('The reader is unavailable.');
 
     const file = new File([blob], nameFromUrl(originalUrl), { type: 'application/pdf' });
-    const { url } = (await runtime.sendMessage({ type: 'stage-pdf', file, page, source })) ?? {};
+    const { url } = (await runtime.sendMessage({ type: 'stage-pdf', file, page, source, embedded: info.embedded })) ?? {};
     if (!url) throw new Error('The reader did not receive the PDF.');
-    await tabs.update(info.tabId, { url });
+    if (info.embedded) {
+      const frame = document.createElement('iframe');
+      frame.title = 'PDFluent';
+      frame.src = url;
+      document.body.replaceChildren(frame);
+    } else {
+      await tabs.update(info.tabId, { url });
+    }
   } catch (error) {
     console.warn('PDFluent:', error.message);
     try {

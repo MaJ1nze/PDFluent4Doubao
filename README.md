@@ -2,16 +2,18 @@
 
 [简体中文](README.zh-CN.md)
 
-Open an arXiv paper, another direct PDF link, or a local PDF in Chrome and select text to translate it with your browser extension. PDFluent opens the document automatically in the current tab and keeps its page layout. Doubao provides the translation popup.
+Open an arXiv paper, another PDF link, or a local PDF. PDFluent opens it in the current tab with the original layout and selectable text, ready for your translation extension.
 
 ## Install
 
-1. Use Chrome 151 or later and install [Doubao](https://chromewebstore.google.com/detail/dbjibobgilijgolhjdcbdebjhejelffo).
-2. Download [PDFluent.zip](https://github.com/MaJ1nze/PDFluent4Doubao/releases/latest/download/PDFluent.zip) and extract it.
-3. Open `chrome://extensions`, turn on **Developer mode**, and select **Load unpacked**. Choose the folder containing `manifest.json`.
+1. Install your translation extension. Use [PDFluent.zip](https://github.com/MaJ1nze/PDFluent4Doubao/releases/latest/download/PDFluent.zip) with Chrome 151+ or Brave 1.100+. Use [PDFluent-Edge.zip](https://github.com/MaJ1nze/PDFluent4Doubao/releases/latest/download/PDFluent-Edge.zip) with Edge 158+. [Doubao for Chrome](https://chromewebstore.google.com/detail/dbjibobgilijgolhjdcbdebjhejelffo) · [Doubao for Edge](https://microsoftedge.microsoft.com/addons/detail/capohkkfagimodmlpnahjoijgoocdjhd)
+2. Extract the ZIP. Open `chrome://extensions`, `brave://extensions`, or `edge://extensions`. Enable **Developer mode**, choose **Load unpacked**, and select the folder containing `manifest.json`.
+3. Open a PDF as usual. Highlight text and use your translation extension. [Sample arXiv paper](https://arxiv.org/pdf/1706.03762)
 
-Open a [sample paper](https://arxiv.org/pdf/1706.03762) or a local PDF, select text, and choose **Translate** in Doubao. The download uses the hosted reader and needs no local server or API key.
+## What works
 
-## PDF support
+- Doubao, Simple Translate, and DeepL returned translations in Chrome. Simple Translate also returned a translation in Edge.
+- Image-only English pages gain selectable text through on-device OCR. The model loads when you reach a scanned page.
+- To keep an embedded PDF inside its web page, turn on **在网页内打开嵌入的 PDF** in the extension’s options. This requires Chromium 157 or later. Simple Translate works in this mode. Doubao works in a full tab. [Chromium MIME handler](https://developer.chrome.com/docs/extensions/reference/api/mimeHandler)
 
-PDFluent handles PDFs the browser opens in a full tab. Scanned pages need a text layer from OCR. Embedded PDFs and sites with their own document preview are handled by the site or browser. The reader renders files in the browser with [PDF.js](https://github.com/mozilla/pdf.js), and your translation extension processes selected text under its own settings.
+The release uses a hosted reader, so it works without a local server or API key. PDF.js renders the document in your browser. Your translation extension handles the text you select. A website that draws its own preview can open the PDF through PDFluent when it provides a direct file link. [PDF.js](https://github.com/mozilla/pdf.js)
