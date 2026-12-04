@@ -1,16 +1,12 @@
 {
   "manifest_version": 3,
   "name": "PDFluent",
-  "version": "0.3.1",
-  "description": "Open PDFs with selectable text for Doubao and other translation extensions.",
+  "version": "0.5.0",
+  "description": "Show Doubao’s selection toolbar in Chrome’s built-in PDF viewer on macOS.",
   "minimum_chrome_version": "151",
-  "message_serialization": "structured_clone",
-  "permissions": ["storage", "webNavigation"],
+  "permissions": ["nativeMessaging", "scripting", "webNavigation"],
+  "optional_host_permissions": ["http://*/*", "https://*/*", "file:///*"],
   "background": { "service_worker": "worker.mjs", "type": "module" },
-  "options_ui": { "page": "options.html", "open_in_tab": true },
-  "mime_types_handler": {
-    "application/pdf": { "handler_url": "pdf.html", "can_embed": false }
-  },
-  "host_permissions": ["http://127.0.0.1:18739/*"],
-  "externally_connectable": { "matches": ["http://127.0.0.1:18739/*"] }
+  "action": { "default_title": "PDFluent" },
+  "options_ui": { "page": "options.html", "open_in_tab": true }
 }

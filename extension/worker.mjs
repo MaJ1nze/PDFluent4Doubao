@@ -1,77 +1,87 @@
-import { readerUrl } from './reader-location.mjs';
+import { showDoubaoSelection } from './selection.mjs';
 
-const { runtime, storage, tabs, webNavigation } = globalThis.browser ?? globalThis.chrome;
-const reader = new URL(readerUrl);
-const pdfHandlerPage = runtime.getURL('pdf.html');
-const transfers = new Map();
-const historyNavigations = new Set();
-const lastSourceKey = tabId => `reading:${tabId}`;
+const { action, permissions, runtime, scripting, tabs, webNavigation, windows } = globalThis.chrome;
+const host = 'io.github.maj1nze.pdfluent';
+let revision = 0;
+let active;
 
-function isReaderPage(url) {
-  const page = new URL(url);
-  return page.origin === reader.origin && page.pathname === reader.pathname;
+function stopWatching() {
+  const previous = active;
+  active = undefined;
+  previous?.port.disconnect();
 }
 
-async function shouldSkipSource(tabId, source) {
-  if (!historyNavigations.has(tabId)) return false;
-  const key = lastSourceKey(tabId);
-  const previous = await storage.session.get(key);
-  if (previous[key] !== source || !historyNavigations.has(tabId)) return false;
-  await storage.session.remove(key);
-  return true;
-}
-
-function stagePdf(tabId, { file, page, source, embedded }) {
-  const ticket = crypto.randomUUID();
-  transfers.set(ticket, { tabId, file, page, source, embedded: embedded === true });
-  setTimeout(() => transfers.delete(ticket), 30000);
-
-  const destination = new URL(reader);
-  destination.hash = new URLSearchParams({ extension: runtime.id, pdf: ticket }).toString();
-  return { url: destination.href };
-}
-
-runtime.onMessage.addListener((message, sender, respond) => {
-  const tabId = sender.tab?.id;
-  if (sender.url !== pdfHandlerPage || !Number.isInteger(tabId)) return;
-  if (message?.type === 'skip-original-history-entry') {
-    void shouldSkipSource(tabId, message.source).then(respond, () => respond(false));
-    return true;
-  }
-  if (message?.type === 'stage-pdf' && message.file instanceof File && message.file.type === 'application/pdf') {
-    respond(stagePdf(tabId, message));
-  }
-});
-
-runtime.onMessageExternal.addListener((message, sender, respond) => {
-  if (message?.type !== 'receive-pdf' || !Number.isInteger(sender.frameId) || !sender.url || !isReaderPage(sender.url)) return;
-  const tabId = sender.tab?.id;
-  const transfer = transfers.get(message.ticket);
-  if (!transfer || transfer.tabId !== tabId || transfer.embedded !== (sender.frameId > 0)) return;
-  transfers.delete(message.ticket);
-  const pdf = { file: transfer.file, page: transfer.page };
-  if (transfer.embedded) {
-    respond(pdf);
+async function refresh() {
+  const check = ++revision;
+  const [tab] = await tabs.query({ active: true, lastFocusedWindow: true });
+  if (check !== revision) return;
+  if (!Number.isInteger(tab?.id) || !/^(https?:|file:)/.test(tab.url ?? '')) {
+    stopWatching();
     return;
   }
-  void storage.session.set({ [lastSourceKey(tabId)]: transfer.source }).catch(() => {}).then(() => respond(pdf));
-  return true;
-});
 
-webNavigation.onCommitted.addListener(({ frameId, tabId, transitionQualifiers, url }) => {
-  if (frameId !== 0) return;
-  if (transitionQualifiers.includes('forward_back')) {
-    historyNavigations.add(tabId);
+  const [frame] = await scripting.executeScript({
+    target: { tabId: tab.id },
+    func: () => document.contentType === 'application/pdf' ? location.href.split('#')[0] : null,
+  }).catch(() => []);
+  if (check !== revision) return;
+  if (!frame?.result) {
+    stopWatching();
     return;
   }
-  historyNavigations.delete(tabId);
-  if (!isReaderPage(url)) void storage.session.remove(lastSourceKey(tabId)).catch(() => {});
-});
+  if (active?.tabId === tab.id && active.documentId === frame.documentId) return;
+  stopWatching();
 
+  const port = runtime.connectNative(host);
+  const target = { tabId: tab.id, windowId: tab.windowId, documentId: frame.documentId, url: frame.result, port };
+  active = target;
+  port.onDisconnect.addListener(() => {
+    void runtime.lastError;
+    if (active === target) active = undefined;
+  });
+  port.onMessage.addListener(message => {
+    if (active === target && message?.type === 'selection' && typeof message.text === 'string') {
+      void showSelection(target, message).catch(() => {});
+    }
+  });
+  port.postMessage({ type: 'watch', url: target.url });
+}
+
+async function showSelection(target, message) {
+  const [tab] = await tabs.query({ active: true, windowId: target.windowId });
+  if (active !== target || tab?.id !== target.tabId) return;
+  await scripting.executeScript({
+    target: { tabId: target.tabId, documentIds: [target.documentId] },
+    func: showDoubaoSelection,
+    args: [target.url, message],
+    injectImmediately: true,
+  });
+}
+
+const update = () => void refresh().catch(() => {});
+action.onClicked.addListener(() => void runtime.openOptionsPage());
+runtime.onStartup.addListener(update);
+runtime.onInstalled.addListener(update);
+tabs.onActivated.addListener(update);
+tabs.onUpdated.addListener((id, changes, tab) => {
+  if (tab.active && changes.status === 'complete') update();
+});
 tabs.onRemoved.addListener(tabId => {
-  for (const [ticket, transfer] of transfers) {
-    if (transfer.tabId === tabId) transfers.delete(ticket);
-  }
-  historyNavigations.delete(tabId);
-  void storage.session.remove(lastSourceKey(tabId)).catch(() => {});
+  if (active?.tabId === tabId) stopWatching();
 });
+windows.onFocusChanged.addListener(windowId => {
+  if (windowId === windows.WINDOW_ID_NONE) {
+    revision++;
+    stopWatching();
+  } else {
+    update();
+  }
+});
+webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+  if (frameId === 0 && active?.tabId === tabId) {
+    revision++;
+    stopWatching();
+  }
+});
+permissions.onAdded.addListener(update);
+permissions.onRemoved.addListener(update);
