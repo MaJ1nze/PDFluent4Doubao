@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PDFluent",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Show Doubao’s selection toolbar in Chrome’s built-in PDF viewer on macOS.",
   "minimum_chrome_version": "151",
   "permissions": ["nativeMessaging", "scripting", "webNavigation"],

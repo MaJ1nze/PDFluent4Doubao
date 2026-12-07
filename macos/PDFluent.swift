@@ -100,7 +100,7 @@ private func array(_ rect: CGRect) -> [CGFloat] {
     [rect.minX, rect.minY, rect.width, rect.height]
 }
 
-private struct PDFSelection {
+private struct PDFSelection: Equatable {
     let text: String
     let bounds: CGRect
     let viewport: CGRect
@@ -152,10 +152,12 @@ private func pdfSelection(_ app: NSRunningApplication, url: String) -> PDFSelect
 
 private final class Companion {
     private var url: String?
-    private var timer: Timer?
-    private var held = false
-    private var pending: String?
-    private var displayed: String?
+    private var monitor: Any?
+    private var observer: AXObserver?
+    private var fallback: Timer?
+    private var mousePressed = false
+    private var revision = 0
+    private var displayed: PDFSelection?
 
     func handle(_ request: Request) {
         if request.type == "status" {
@@ -163,41 +165,85 @@ private final class Companion {
             return
         }
         guard request.type == "watch", let url = normalized(request.url) else { return }
-        self.url = url
-        timer?.invalidate()
         guard AXIsProcessTrusted() else {
             send(["type": "status", "authorized": false])
             return
         }
-        held = false
-        pending = nil
+        self.url = url
+        revision += 1
         displayed = nil
-        if let app = NSWorkspace.shared.frontmostApplication, browserIDs.contains(app.bundleIdentifier ?? "") {
-            displayed = pdfSelection(app, url: url)?.text
+        guard monitor == nil, fallback == nil else { return }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
+            self?.handleInput(event)
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.10, repeats: true) { [weak self] _ in self?.poll() }
+        if monitor == nil {
+            fallback = Timer.scheduledTimer(withTimeInterval: 0.025, repeats: true) { [weak self] _ in
+                self?.checkMouse()
+            }
+        }
+        for app in [NSRunningApplication(processIdentifier: getppid()), NSWorkspace.shared.frontmostApplication].compactMap({ $0 }) {
+            if let bundle = app.bundleIdentifier, browserIDs.contains(bundle) {
+                observeSelection(in: app)
+                break
+            }
+        }
     }
 
-    private func poll() {
-        if NSEvent.pressedMouseButtons & 1 != 0 {
-            held = true
-            pending = nil
-            return
+    private func observeSelection(in app: NSRunningApplication) {
+        var observation: AXObserver?
+        guard AXObserverCreate(app.processIdentifier, { _, _, _, context in
+            guard let context else { return }
+            Unmanaged<Companion>.fromOpaque(context).takeUnretainedValue().readSelection()
+        }, &observation) == .success, let observation else { return }
+        let browser = AXUIElementCreateApplication(app.processIdentifier)
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        guard AXObserverAddNotification(observation, browser, kAXSelectedTextChangedNotification as CFString, context) == .success else { return }
+        observer = observation
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observation), .commonModes)
+    }
+
+    private func handleInput(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            revision += 1
+        case .leftMouseUp:
+            readSelection()
+        default:
+            break
         }
-        let released = held
-        held = false
-        guard let url, let app = NSWorkspace.shared.frontmostApplication,
+    }
+
+    private func checkMouse() {
+        let pressed = NSEvent.pressedMouseButtons & 1 != 0
+        let released = mousePressed && !pressed
+        if pressed && !mousePressed { revision += 1 }
+        mousePressed = pressed
+        if released { readSelection() }
+    }
+
+    private func readSelection() {
+        revision += 1
+        let check = revision
+        DispatchQueue.main.async { [weak self] in self?.sample(check, attempt: 0) }
+    }
+
+    private func sample(_ check: Int, attempt: Int) {
+        guard revision == check, NSEvent.pressedMouseButtons & 1 == 0, let url,
+              let app = NSWorkspace.shared.frontmostApplication,
               let bundle = app.bundleIdentifier, browserIDs.contains(bundle) else { return }
-        guard let selection = pdfSelection(app, url: url) else {
-            pending = nil
-            displayed = nil
+        let selection = pdfSelection(app, url: url)
+        if let selection, selection != displayed {
+            displayed = selection
+            send(selection.message)
             return
         }
-        if selection.text != displayed && (released || selection.text == pending) {
-            displayed = selection.text
-            send(selection.message)
+        if attempt == 2 {
+            if selection == nil { displayed = nil }
+            return
         }
-        pending = selection.text
+        DispatchQueue.main.asyncAfter(deadline: .now() + (attempt == 0 ? 0.025 : 0.055)) { [weak self] in
+            self?.sample(check, attempt: attempt + 1)
+        }
     }
 }
 
@@ -208,6 +254,7 @@ if CommandLine.arguments.dropFirst().first?.hasPrefix("chrome-extension://") != 
 }
 
 private let companion = Companion()
+NSApplication.shared.setActivationPolicy(.prohibited)
 DispatchQueue.global().async {
     while let header = read(4) {
         let size = header.withUnsafeBytes { Int(UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self))) }
@@ -216,6 +263,6 @@ DispatchQueue.global().async {
             DispatchQueue.main.async { companion.handle(request) }
         }
     }
-    DispatchQueue.main.async { CFRunLoopStop(CFRunLoopGetMain()) }
+    DispatchQueue.main.async { exit(0) }
 }
-CFRunLoopRun()
+NSApplication.shared.run()
